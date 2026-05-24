@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>筋トレ＆体重記録（種目別グラフ版）</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --primary-color: #2563eb;
+            --secondary-color: #10b981;
+            --text-color: #333333;
+            --border-color: #dddddd;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+
+        h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            color: #1e293b;
+            border-left: 4px solid var(--primary-color);
+            padding-left: 8px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 10px;
+            box-sizing: border-box;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 16px;
+            background-color: #fff;
+        }
+
+        .row-three {
+            display: flex;
+            gap: 10px;
+        }
+
+        .row-three .form-group {
+            flex: 1;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-workout { background-color: var(--primary-color); }
+        .btn-workout:hover { background-color: #1d4ed8; }
+        
+        .btn-weight { background-color: var(--secondary-color); }
+        .btn-weight:hover { background-color: #059669; }
+
+        /* タブ切り替え */
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            background: #e5e7eb;
+            color: #4b5563;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .tab-btn.active {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .chart-container {
+            position: relative;
+            margin: auto;
+            height: 280px;
+            width: 100%;
+        }
+
+        .record-item {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .workout-border { border-left: 5px solid var(--primary-color); }
+        .weight-border { border-left: 5px solid var(--secondary-color); }
+
+        .record-info .date { font-size: 0.8em; color: #666; }
+        .record-info .menu { font-weight: bold; font-size: 1.1em; margin: 4px 0; }
+        .record-info .details { font-size: 0.9em; color: #444; }
+
+        .delete-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: auto;
+            font-size: 0.85em;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>💪 筋トレ＆体重管理アナリティクス</h1>
+
+    <div class="card">
+        <div class="tabs">
+            <div id="tabWorkout" class="tab-btn active" onclick="switchChartType('workout')">筋トレ推移</div>
+            <div id="tabWeight" class="tab-btn" onclick="switchChartType('weight')">体重推移</div>
+        </div>
+        
+        <div id="chartFilterGroup" class="form-group">
+            <label for="chartExerciseSelect">表示する種目を選択:</label>
+            <select id="chartExerciseSelect" onchange="updateChart()"></select>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
+    
+    <div class="card">
+        <h3>🏋️ 筋トレ・有酸素を記録する</h3>
+        
+        <div class="form-group">
+            <label for="categorySelect">鍛える部位（カテゴリ）</label>
+            <select id="categorySelect" onchange="updateExerciseOptions()">
+                <option value="胸">胸</option>
+                <option value="背中">背中</option>
+                <option value="肩">肩</option>
+                <option value="腕">腕</option>
+                <option value="有酸素運動">有酸素運動</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="exerciseSelect">種目名</label>
+            <select id="exerciseSelect" onchange="checkCustomExercise()">
+                </select>
+        </div>
+
+        <div class="form-group hidden" id="customExerciseGroup">
+            <label for="customExerciseInput" style="color: #db2777;">新しい種目名を入力</label>
+            <input type="text" id="customExerciseInput" placeholder="例: インクラインダンベルフライ">
+        </div>
+        
+        <div class="row-three">
+            <div class="form-group">
+                <label id="weightLabel" for="weight">重量 (kg)</label>
+                <input type="number" id="weight" placeholder="0" step="0.5">
+            </div>
+            <div class="form-group">
+                <label id="repsLabel" for="reps">回数 (回)</label>
+                <input type="number" id="reps" placeholder="0">
+            </div>
+            <div class="form-group">
+                <label for="sets">セット数</label>
+                <input type="number" id="sets" placeholder="0">
+            </div>
+        </div>
+        <button class="btn-workout" onclick="addWorkout()">記録を保存する</button>
+    </div>
+
+    <div class="card">
+        <h3>⚖️ 今日の体重を記録する</h3>
+        <div class="form-group">
+            <label for="bodyWeight">体重 (kg)</label>
+            <input type="number" id="bodyWeight" placeholder="0.0" step="0.1" required>
+        </div>
+        <button class="btn-weight" onclick="addWeight()">体重を記録</button>
+    </div>
+
+    <h2>全履歴 (新着順)</h2>
+    <div id="recordList"></div>
+</div>
+
+<script>
+    // 初期マスターデータ
+    const defaultExercises = {
+        "胸": ["ベンチプレス（胸全体）", "フライ（胸内側）", "ケーブルクロスオーバー（胸中部）", "スミス（胸上部）"],
+        "背中": ["ラットプルダウン（背中）", "ケーブルプルオーバー（背中）"],
+        "肩": ["ケーブルフェイスプル（肩）"],
+        "腕": ["ケーブルアームカール（腕）", "ケーブルトライセプスエクステンション（上腕三頭筋）"],
+        "有酸素運動": ["ランニング", "ウォーキング（傾斜強め）", "バイク"]
+    };
+
+    let currentChartType = 'workout'; 
+    let myChart = null;
+
+    window.onload = function() {
+        initApp();
+    };
+
+    function initApp() {
+        updateExerciseOptions();
+        buildChartExerciseFilter();
+        displayRecords();
+        updateChart();
+    }
+
+    // 部位選択に合わせて種目の選択肢を切り替える
+    function updateExerciseOptions() {
+        const category = document.getElementById('categorySelect').value;
+        const exerciseSelect = document.getElementById('exerciseSelect');
+        
+        // ローカルストレージからカスタム（手入力）種目も取得して合流させる
+        const customList = JSON.parse(localStorage.getItem('custom_exercises')) || {};
+        const mergedList = [...defaultExercises[category], ...(customList[category] || [])];
+
+        exerciseSelect.innerHTML = '';
+        mergedList.forEach(ex => {
+            const opt = document.createElement('option');
+            opt.value = ex;
+            opt.textContent = ex;
+            exerciseSelect.appendChild(opt);
+        });
+
+        // 最後に「＋新しく手入力する」の選択肢を追加
+        const customOpt = document.createElement('option');
+        customOpt.value = "__CUSTOM__";
+        customOpt.textContent = "＋リストにない種目を手入力する";
+        exerciseSelect.appendChild(customOpt);
+
+        checkCustomExercise();
+        toggleLabelsForCardio(category);
+    }
+
+    // 「手入力する」が選ばれたらテキスト入力欄を出す
+    function checkCustomExercise() {
+        const exerciseSelect = document.getElementById('exerciseSelect');
+        const customGroup = document.getElementById('customExerciseGroup');
+        if (exerciseSelect.value === "__CUSTOM__") {
+            customGroup.classList.remove('hidden');
+        } else {
+            customGroup.classList.add('hidden');
+        }
+    }
+
+    // 有酸素運動のときは「重量」「回数」を「速度/傾斜」「時間」にラベル変更する親切設計
+    function toggleLabelsForCardio(category) {
+        const weightLabel = document.getElementById('weightLabel');
+        const repsLabel = document.getElementById('repsLabel');
+        if (category === "有酸素運動") {
+            weightLabel.textContent = "強度/速度/傾斜";
+            repsLabel.textContent = "時間 (分)";
+        } else {
+            weightLabel.textContent = "重量 (kg)";
+            repsLabel.textContent = "回数 (回)";
+        }
+    }
+
+    // グラフ側の種目フィルター選択肢を構築
+    function buildChartExerciseFilter() {
+        const filterSelect = document.getElementById('chartExerciseSelect');
+        const records = JSON.parse(localStorage.getItem('v3_workoutRecords')) || [];
+        
+        // 過去に記録したことのあるユニークな種目名を抽出
+        const registeredExercises = [...new Set(records.filter(r => r.type === 'workout').map(r => r.exercise))];
+
+        // 記録がなければデフォルトの最初の種目を入れとく
+        if (registeredExercises.length === 0) {
+            registeredExercises.push(defaultExercises["胸"][0]);
+        }
+
+        const savedValue = filterSelect.value;
+        filterSelect.innerHTML = '';
+        registeredExercises.forEach(ex => {
+            const opt = document.createElement('option');
+            opt.value = ex;
+            opt.textContent = ex;
+            filterSelect.appendChild(opt);
+        });
+
+        if (registeredExercises.includes(savedValue)) {
+            filterSelect.value = savedValue;
+        }
+    }
+
+    // 筋トレ記録追加
+    function addWorkout() {
+        const category = document.getElementById('categorySelect').value;
+        let exercise = document.getElementById('exerciseSelect').value;
+        const weight = document.getElementById('weight').value;
+        const reps = document.getElementById('reps').value;
+        const sets = document.getElementById('sets').value;
+
+        if (exercise === "__CUSTOM__") {
+            const customInput = document.getElementById('customExerciseInput').value.trim();
+            if (!customInput) {
+                alert('新しい種目名を入力してください。');
+                return;
+            }
+            exercise = customInput + `（${category}）`;
+
+            // カスタム種目を保存して次回から選択肢に出るようにする
+            const customList = JSON.parse(localStorage.getItem('custom_exercises')) || {};
+            if (!customList[category]) customList[category] = [];
+            if (!customList[category].includes(exercise)) {
+                customList[category].push(exercise);
+                localStorage.setItem('custom_exercises', JSON.stringify(customList));
+            }
+        }
+
+        if (!weight || !reps || !sets) {
+            alert('重量、回数、セット数を入力してください。');
+            return;
+        }
+
+        const newRecord = {
+            id: 'workout-' + Date.now(),
+            type: 'workout',
+            category: category,
+            date: getTodayDate(),
+            exercise: exercise,
+            weight: parseFloat(weight),
+            reps: parseInt(reps),
+            sets: parseInt(sets)
+        };
+
+        saveRecord(newRecord);
+        
+        // フォームクリア
+        document.getElementById('weight').value = '';
+        document.getElementById('reps').value = '';
+        document.getElementById('sets').value = '';
+        document.getElementById('customExerciseInput').value = '';
+
+        initApp();
+    }
+
+    // 体重記録追加
+    function addWeight() {
+        const bodyWeight = document.getElementById('bodyWeight').value;
+        if (!bodyWeight) {
+            alert('体重を入力してください。');
+            return;
+        }
+
+        const newRecord = {
+            id: 'weight-' + Date.now(),
+            type: 'weight',
+            date: getTodayDate(),
+            weight: parseFloat(bodyWeight)
+        };
+
+        saveRecord(newRecord);
+        document.getElementById('bodyWeight').value = '';
+        initApp();
+    }
+
+    function saveRecord(record) {
+        const records = JSON.parse(localStorage.getItem('v3_workoutRecords')) || [];
+        records.unshift(record);
+        localStorage.setItem('v3_workoutRecords', JSON.stringify(records));
+    }
+
+    function getTodayDate() {
+        const now = new Date();
+        return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function displayRecords() {
+        const recordList = document.getElementById('recordList');
+        const records = JSON.parse(localStorage.getItem('v3_workoutRecords')) || [];
+
+        if (records.length === 0) {
+            recordList.innerHTML = '<p style="text-align:center; color:#888;">まだ記録がありません。</p>';
+            return;
+        }
+
+        recordList.innerHTML = '';
+        records.forEach(record => {
+            const item = document.createElement('div');
+            if (record.type === 'workout') {
+                item.className = 'record-item workout-border';
+                const unit = (record.category === '有酸素運動') ? '' : 'kg';
+                const repUnit = (record.category === '有酸素運動') ? '分' : '回';
+                item.innerHTML = `
+                    <div class="record-info">
+                        <div class="date">${record.date} 【${record.category}】</div>
+                        <div class="menu">${record.exercise}</div>
+                        <div class="details">${record.weight}${unit} × ${record.reps}${repUnit} × ${record.sets}セット</div>
+                    </div>
+                    <button class="delete-btn" onclick="deleteRecord('${record.id}')">削除</button>
+                `;
+            } else {
+                item.className = 'record-item weight-border';
+                item.innerHTML = `
+                    <div class="record-info">
+                        <div class="date">${record.date} 【体重】</div>
+                        <div class="menu">体重測定</div>
+                        <div class="details">${record.weight} kg</div>
+                    </div>
+                    <button class="delete-btn" onclick="deleteRecord('${record.id}')">削除</button>
+                `;
+            }
+            recordList.appendChild(item);
+        });
+    }
+
+    function deleteRecord(id) {
+        if (!confirm('この記録を削除しますか？')) return;
+        let records = JSON.parse(localStorage.getItem('v3_workoutRecords')) || [];
+        records = records.filter(record => record.id !== id);
+        localStorage.setItem('v3_workoutRecords', JSON.stringify(records));
+        initApp();
+    }
+
+    // グラフのタブ切り替え
+    function switchChartType(type) {
+        currentChartType = type;
+        document.getElementById('tabWorkout').classList.toggle('active', type === 'workout');
+        document.getElementById('tabWeight').classList.toggle('active', type === 'weight');
+        
+        const filterGroup = document.getElementById('chartFilterGroup');
+        if (type === 'workout') {
+            filterGroup.classList.remove('hidden');
+        } else {
+            filterGroup.classList.add('hidden');
+        }
+        updateChart();
+    }
+
+    // グラフ更新ロジック
+    function updateChart() {
+        const records = JSON.parse(localStorage.getItem('v3_workoutRecords')) || [];
+        const ctx = document.getElementById('myChart').getContext('2d');
+
+        if (myChart) { myChart.destroy(); }
+
+        const sortedRecords = [...records].reverse();
+        let labels = [];
+        let dataPoints = [];
+        let labelText = '';
+        let borderColor = '#2563eb';
+
+        if (currentChartType === 'workout') {
+            const targetExercise = document.getElementById('chartExerciseSelect').value;
+            if (!targetExercise) return;
+
+            labelText = `${targetExercise} のMAX推移`;
+            borderColor = '#2563eb';
+
+            // 選択された種目だけのデータを抽出
+            const workoutData = sortedRecords.filter(r => r.type === 'workout' && r.exercise === targetExercise);
+            
+            // 同一日に複数セット組んだ場合、その日の「最大重量」をプロットする
+            const dailyMax = {};
+            workoutData.forEach(r => {
+                if (!dailyMax[r.date] || r.weight > dailyMax[r.date]) {
+                    dailyMax[r.date] = r.weight;
+                }
+            });
+
+            labels = Object.keys(dailyMax);
+            dataPoints = Object.values(dailyMax);
+        } else {
+            // 体重推移
+            labelText = '体重 (kg)';
+            borderColor = '#10b981';
+            const weightData = sortedRecords.filter(r => r.type === 'weight');
+            labels = weightData.map(r => r.date);
+            dataPoints = weightData.map(r => r.weight);
+        }
+
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: labelText,
+                    data: dataPoints,
+                    borderColor: borderColor,
+                    backgroundColor: borderColor + '15',
+                    borderWidth: 2,
+                    tension: 0.1,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: false }
+                }
+            }
+        });
+    }
+</script>
+
+</body>
+</html>
